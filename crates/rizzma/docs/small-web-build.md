@@ -3,9 +3,10 @@
 With default features, `rizzma` compiles its 3D module, pyplot facade, JSON
 portable codec, `WasmFigure` DOM bridge, and an embedded copy of DejaVu Sans
 (~738 KiB uncompressed). For a web app with a tight bundle budget, turning off
-default features, letting the browser supply a font, and optimizing with
+default features, letting the page supply a font, and optimizing with
 `wasm-opt` shrinks a four-series chart from **753 KiB gzip (593 KiB brotli)**
-to **242 KiB gzip (195 KiB brotli)**.
+to **243 KiB gzip (195 KiB brotli)**. That excludes the font file your page
+supplies, so the saving is largest when the page already loads a TTF or OTF.
 
 ## Why you must drop the `wasm` feature
 
@@ -31,7 +32,7 @@ Disable default features on `rizzma` and configure `[profile.release]` for size:
 crate-type = ["cdylib"]
 
 [dependencies]
-rizzma = { version = "1", default-features = false }
+rizzma = { version = "1.15", default-features = false }
 wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = [
     "Window",
@@ -47,8 +48,10 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"
-strip = true
 ```
+
+`strip = true` saves less than 1 KiB more after `wasm-opt`, and makes recent
+`wasm-bindgen` versions warn that they cannot detect the enabled wasm features.
 
 ## Build and optimize
 
@@ -173,7 +176,8 @@ let fig = Figure::from_pixels_with_font(800, 480, font);
 
 Sizes below were measured on the four-series stacked-area chart above using
 `wasm32-unknown-unknown`, `wasm-bindgen 0.2.126`, Binaryen `wasm-opt` 123,
-`gzip -9`, and `brotli -q 11` (`1 KiB = 1,024 bytes`):
+`gzip -9`, and `brotli -q 11` (`1 KiB = 1,024 bytes`). A caller-supplied font
+is a separate download and is not counted:
 
 | Build configuration | Raw | Gzip | Brotli |
 |---|---:|---:|---:|

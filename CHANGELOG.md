@@ -7,7 +7,10 @@ All notable changes to this project are recorded here. The format follows
 `rizzma` is a single crate. Bumping the version on a push to `main` triggers the
 publish workflow (`.github/workflows/publish.yml`), which publishes it to crates.io.
 
-## [Unreleased]
+## [1.15.0] - 2026-12-30
+
+Smaller web builds, fonts supplied by the caller, and explicit fill colors. Code
+written for 1.14.1 compiles unchanged.
 
 ### Added
 - **`Figure::from_pixels` and `WasmFigure::from_pixels`** size a figure directly
