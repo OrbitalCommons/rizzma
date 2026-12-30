@@ -19,6 +19,13 @@ publish workflow (`.github/workflows/publish.yml`), which publishes it to crates
   color, matching `fill_between_with_color` without touching the property cycle.
   (#285)
 
+### Changed
+- Trimmed `ttf-parser` features to `default-features = false, features = ["std"]`
+  (dropping unused `opentype-layout`, `apple-layout`, `variable-fonts`, and
+  `glyph-names` parsers) for smaller wasm and native builds. Existing default
+  output (PNG, SVG, PDF) is byte-identical. A TrueType variable font draws at
+  its default instance; CFF2-only variable OpenType fonts are not parsed.
+
 ### Fixed
 - **Canvas and raster sizes round to the nearest pixel** in
   `Figure::render_scaled` and `Figure::raster_size` instead of truncating, so
