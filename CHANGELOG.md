@@ -7,6 +7,19 @@ All notable changes to this project are recorded here. The format follows
 `rizzma` is a single crate. Bumping the version on a push to `main` triggers the
 publish workflow (`.github/workflows/publish.yml`), which publishes it to crates.io.
 
+## [Unreleased]
+
+### Added
+- **`Figure::from_pixels` and `WasmFigure::from_pixels`** size a figure directly
+  in logical pixels without floating-point round-trip drift through
+  `inches * dpi`.
+
+### Fixed
+- **Canvas and raster sizes round to the nearest pixel** in
+  `Figure::render_scaled` and `Figure::raster_size` instead of truncating, so
+  dimensions like `928.0 / 100.0` inches at 100 DPI (`927.9999999999999` px)
+  render at 928 px rather than 927 px.
+
 ## [1.14.1] - 2026-10-20
 
 Fixes 1.14.0's breaks of the 1.x API; 1.14.0 is yanked. Everything else in 1.14.0
