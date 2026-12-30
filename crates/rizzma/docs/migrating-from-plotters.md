@@ -508,6 +508,14 @@ assert!(png.starts_with(b"\x89PNG") && svg.contains("<svg"));
 
 ![buffers](https://raw.githubusercontent.com/OrbitalCommons/rizzma/gh-pages/gallery_migrate_buffers.png)
 
+By default, `to_svg()` and `save_svg()` write text as glyph-outline `<path>`
+elements (`SvgFontType::Path`, matching matplotlib's `svg.fonttype = "path"`) so
+the SVG renders identically without system fonts. For label-heavy plots — or
+when you want searchable, selectable text — set `RcParams::svg_fonttype` to
+`SvgFontType::None` (via `Figure::with_rcparams` or `set_rcparams`) to emit
+native `<text>` elements; on a 300-label plot this cuts the SVG from ~1,166 KiB
+to ~44 KiB (27× smaller), while mathtext (`$...$`) stays as paths.
+
 ## A worked port: Hipparcos × Gaia magnitudes
 
 OrbitalCommons/starfield's `hipparcos_gaia_match` plots Gaia G against
