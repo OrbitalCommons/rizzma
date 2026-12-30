@@ -77,6 +77,10 @@
 //! Coming from plotters? [`guide::migrating_from_plotters`] maps its concepts
 //! onto rizzma and ports the common idioms side by side.
 //!
+//! Targeting a tight WebAssembly bundle budget? [`guide::small_web_build`]
+//! walks through the Cargo profile, `wasm-opt`, and a minimal `<canvas>`
+//! adapter that drops the embedded font.
+//!
 //! ## Features
 //!
 //! The core plotting stack plus the SVG/PDF/raster backends are always compiled.
@@ -106,10 +110,13 @@
 //! Reference: Peter Kovesi. *Good Colour Maps: How to Design Them.*
 //! [arXiv:1509.03700 \[cs.GR\] 2015](https://arxiv.org/abs/1509.03700).
 
-/// Guides for moving to rizzma from other plotting libraries.
+/// User guides for migrating from other libraries and optimizing builds.
 pub mod guide {
     #[doc = include_str!("../docs/migrating-from-plotters.md")]
     pub mod migrating_from_plotters {}
+
+    #[doc = include_str!("../docs/small-web-build.md")]
+    pub mod small_web_build {}
 }
 
 pub mod artist;

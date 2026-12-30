@@ -22,6 +22,13 @@
 //! pixel before returning, so the bytes are ready to feed directly into
 //! `ImageData`.
 //!
+//! # Bundle size
+//!
+//! In 1.x, enabling the `wasm` feature keeps the embedded DejaVu Sans font
+//! linked because `WasmFigure::new` and `WasmFigure::from_pixels` are exported
+//! `#[wasm_bindgen]` entrypoints. For smaller WebAssembly bundles that drop the
+//! embedded font, see [`crate::guide::small_web_build`].
+//!
 //! # Live demo
 //!
 //! On docs.rs the figure below is a real interactive canvas rendered by this
