@@ -37,6 +37,12 @@ publish workflow (`.github/workflows/publish.yml`), which publishes it to crates
   `glyph-names` parsers) for smaller wasm and native builds. Existing default
   output (PNG, SVG, PDF) is byte-identical. A TrueType variable font draws at
   its default instance; CFF2-only variable OpenType fonts are not parsed.
+- **Compact embedded colormap tables**: `viridis`, `magma`, `inferno`, `plasma`,
+  `cividis`, `coolwarm`, and the 15 CET lookup tables are now stored internally
+  using channel-major delta encodings and decoded bit-for-bit identically at
+  colormap construction time (public `VIRIDIS_DATA` is unchanged). All rendered
+  outputs are byte-identical; post-`wasm-opt -Oz` wasm size on a 4-series plot
+  drops by 26.5 KB raw / 30.1–30.9 KB gzip / 25.8 KB brotli.
 
 ### Fixed
 - **Canvas and raster sizes round to the nearest pixel** in
