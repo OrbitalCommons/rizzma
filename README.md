@@ -34,6 +34,10 @@ Coming from plotters? [Migrating from plotters](crates/rizzma/docs/migrating-fro
 maps its concepts onto rizzma, ports the ten idioms astronomy code hand-rolls most, and
 works through a real program.
 
+Targeting a tight WebAssembly bundle budget? [Small WebAssembly builds](crates/rizzma/docs/small-web-build.md)
+covers the Cargo profile, `wasm-opt`, and a minimal `<canvas>` adapter that drops the
+embedded font (~242 KiB gzip / ~195 KiB brotli on a four-series plot).
+
 ## Gallery
 
 One figure per Tier-1 plot type, auto-rendered from

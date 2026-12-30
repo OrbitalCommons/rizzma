@@ -56,6 +56,10 @@ publish workflow (`.github/workflows/publish.yml`), which publishes it to crates
   `SvgFontType`, `README.md`, and `docs/migrating-from-plotters.md`, with a
   300-label SVG size regression test (~1,166 KiB as glyph outlines vs ~44 KiB
   as native `<text>`).
+- Added the [small WebAssembly builds](crates/rizzma/docs/small-web-build.md)
+  guide (`rizzma::guide::small_web_build`), documenting the Cargo release
+  profile, `wasm-opt -Oz` invocation, minimal `<canvas>` adapter without the
+  `wasm` feature, TTF/OTF and missing-glyph caveats, and measured bundle sizes.
 
 ## [1.14.1] - 2026-10-20
 
