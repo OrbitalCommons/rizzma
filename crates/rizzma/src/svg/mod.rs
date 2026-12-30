@@ -14,6 +14,34 @@
 //! space. The flip is `Affine2D::from_scale(1, -1)` followed by a translation of
 //! `height` in y.
 //!
+//! # Text rendering (`svg_fonttype`)
+//!
+//! By default ([`SvgFontType::Path`], matching matplotlib's
+//! `svg.fonttype = "path"`), every text run is written as glyph-outline
+//! `<path>` elements. That guarantees identical appearance regardless of what
+//! fonts the viewer has installed, at the cost of much larger files when a
+//! figure carries many labels.
+//!
+//! Set [`RcParams::svg_fonttype`](crate::core::RcParams::svg_fonttype) to
+//! [`SvgFontType::None`] to emit native `<text>` elements in
+//! [`RcParams::font_family`](crate::core::RcParams::font_family) instead: text
+//! becomes searchable and selectable, and file size drops sharply (in the
+//! 300-label integration test in `tests/svg_native_text.rs`, from ~1,166 KiB to
+//! ~44 KiB — 27× smaller). Mathtext (`$...$`) still renders as paths.
+//!
+//! ```
+//! use rizzma::{Figure, RcParams, core::SvgFontType};
+//!
+//! let rc = RcParams {
+//!     svg_fonttype: SvgFontType::None,
+//!     ..RcParams::default()
+//! };
+//! let mut fig = Figure::new(4.0, 3.0).with_rcparams(rc);
+//! fig.add_subplot(1, 1, 1).plot(&[0.0, 1.0], &[0.0, 1.0]);
+//! let svg = fig.to_svg();
+//! assert!(svg.contains("<text "));
+//! ```
+//!
 //! Build-order home: Phase 9 of `design/04-implementation-plan.md`.
 
 use std::fmt::Write as _;
@@ -72,8 +100,13 @@ impl SvgRenderer {
         }
     }
 
-    /// Write text as `fonttype` says: glyph outlines (the default), or native
-    /// `<text>` in `font_family`.
+    /// Choose how plain text is written: glyph-outline `<path>` elements
+    /// ([`SvgFontType::Path`], the default) or smaller, searchable native
+    /// `<text>` elements in `font_family` ([`SvgFontType::None`]).
+    ///
+    /// When rendering through [`Figure::to_svg`](crate::Figure::to_svg) or
+    /// [`Figure::save_svg`](crate::Figure::save_svg), set
+    /// [`RcParams::svg_fonttype`](crate::core::RcParams::svg_fonttype) instead.
     #[must_use]
     pub fn with_fonttype(mut self, fonttype: SvgFontType, font_family: &str) -> Self {
         self.text_family = match fonttype {

@@ -168,3 +168,43 @@ fn native_text_is_escaped_and_searchable() {
     assert!(!paths.contains("<text"), "the default draws outlines");
     assert!(svg.len() < paths.len());
 }
+
+#[test]
+fn native_text_dramatically_shrinks_label_heavy_svg() {
+    let build = |fonttype| {
+        let rc = RcParams {
+            svg_fonttype: fonttype,
+            ..RcParams::default()
+        };
+        let mut fig = Figure::new(8.0, 5.0).with_rcparams(rc);
+        let ax = fig.add_subplot(1, 1, 1);
+        let xs: Vec<f64> = (0..300).map(f64::from).collect();
+        let ys: Vec<f64> = (0..300).map(|i| (f64::from(i) * 0.1).sin()).collect();
+        ax.plot(&xs, &ys);
+        ax.set_title("300 labeled points");
+        ax.set_xlabel("index");
+        ax.set_ylabel("signal");
+        for i in 0..300 {
+            ax.text(xs[i], ys[i], format!("pt {i:03}"));
+        }
+        fig.to_svg()
+    };
+
+    let as_paths = build(SvgFontType::Path);
+    let as_text = build(SvgFontType::None);
+    assert!(
+        !as_paths.contains("<text "),
+        "Path mode emits glyph outlines"
+    );
+    assert!(
+        as_text.matches("<text ").count() >= 300,
+        "None mode emits native <text> for every label"
+    );
+    // Measured at ~1,166 KiB (Path) vs ~44 KiB (None) — 26.6x smaller.
+    assert!(
+        as_text.len() * 20 < as_paths.len(),
+        "expected SvgFontType::None ({} B) to be >20x smaller than SvgFontType::Path ({} B)",
+        as_text.len(),
+        as_paths.len(),
+    );
+}

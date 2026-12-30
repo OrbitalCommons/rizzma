@@ -741,6 +741,36 @@ impl Figure {
     /// This drives the *same* [`Figure::draw`] path used for PNG output, but
     /// against an [`crate::svg::SvgRenderer`] instead of the raster backend, proving the
     /// figure is backend-agnostic (one scene → PNG via skia, SVG via svg).
+    ///
+    /// # Text rendering (`svg_fonttype`)
+    ///
+    /// By default ([`SvgFontType::Path`](crate::core::SvgFontType::Path),
+    /// matching matplotlib's `svg.fonttype = "path"`), every text run is
+    /// emitted as glyph-outline `<path>` elements so the SVG looks identical on
+    /// machines without the font installed. For label-heavy figures — or when
+    /// text needs to be searchable and selectable — set
+    /// [`RcParams::svg_fonttype`] to
+    /// [`SvgFontType::None`](crate::core::SvgFontType::None) to emit native
+    /// `<text>` elements in [`RcParams::font_family`]: on a 300-label figure
+    /// this shrinks the SVG from ~1,166 KiB to ~44 KiB (27× smaller). Mathtext
+    /// (`$...$`) still renders as paths, and `svg_fonttype` is an output-only
+    /// setting not stored in portable `.riz` figures.
+    ///
+    /// ```
+    /// use rizzma::{Figure, RcParams, core::SvgFontType};
+    ///
+    /// let rc = RcParams {
+    ///     svg_fonttype: SvgFontType::None,
+    ///     ..RcParams::default()
+    /// };
+    /// let mut fig = Figure::new(4.0, 3.0).with_rcparams(rc);
+    /// fig.add_subplot(1, 1, 1)
+    ///     .plot(&[0.0, 1.0], &[0.0, 1.0]);
+    /// fig.axes_mut()[0].set_title("native SVG text");
+    ///
+    /// let svg = fig.to_svg();
+    /// assert!(svg.contains(">native SVG text</text>"));
+    /// ```
     #[must_use]
     pub fn to_svg(&self) -> String {
         let (w, h) = self.size_px();
@@ -751,6 +781,9 @@ impl Figure {
     }
 
     /// Render the figure and write it to `path` as an SVG file.
+    ///
+    /// See [`Figure::to_svg`] for switching between glyph outlines and smaller,
+    /// searchable native `<text>` elements via [`RcParams::svg_fonttype`].
     ///
     /// # Errors
     ///

@@ -117,6 +117,23 @@ the `plot3d`, `pyplot`, and `wasm` features.
 | `mathtext` | TeX-subset math layout |
 | `mplot3d` | mplot3d-equivalent 3D plotting (feature `plot3d`) |
 
+### Smaller, searchable SVGs (`svg_fonttype`)
+
+By default, SVG output writes text as glyph-outline `<path>` elements
+(`SvgFontType::Path`, matching matplotlib's `svg.fonttype = "path"`) so output
+looks identical on viewers without the font installed. For label-heavy SVGs or
+searchable, selectable text, set `RcParams::svg_fonttype` to
+`SvgFontType::None` to emit native `<text>` elements in `RcParams::font_family`
+(on a 300-label plot, this shrinks the SVG from ~1,166 KiB to ~44 KiB — 27×
+smaller; mathtext still draws as paths):
+
+```rust
+use rizzma::{Figure, RcParams, core::SvgFontType};
+
+let rc = RcParams { svg_fonttype: SvgFontType::None, ..RcParams::default() };
+let mut fig = Figure::new(8.0, 5.0).with_rcparams(rc);
+```
+
 ## Design docs
 
 See `design/`:

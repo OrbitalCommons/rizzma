@@ -25,6 +25,13 @@ publish workflow (`.github/workflows/publish.yml`), which publishes it to crates
   dimensions like `928.0 / 100.0` inches at 100 DPI (`927.9999999999999` px)
   render at 928 px rather than 927 px.
 
+### Documentation
+- Documented `RcParams::svg_fonttype` (`SvgFontType::Path` vs
+  `SvgFontType::None`) on `Figure::to_svg`, `Figure::save_svg`, `svg`,
+  `SvgFontType`, `README.md`, and `docs/migrating-from-plotters.md`, with a
+  300-label SVG size regression test (~1,166 KiB as glyph outlines vs ~44 KiB
+  as native `<text>`).
+
 ## [1.14.1] - 2026-10-20
 
 Fixes 1.14.0's breaks of the 1.x API; 1.14.0 is yanked. Everything else in 1.14.0
