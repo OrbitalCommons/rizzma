@@ -249,6 +249,16 @@ impl WasmFigure {
         }
     }
 
+    /// Create an empty figure sized directly in logical pixels (`width_px` by
+    /// `height_px`, default DPI), avoiding floating-point round-trip drift
+    /// through inches × DPI.
+    #[must_use]
+    pub fn from_pixels(width_px: u32, height_px: u32) -> WasmFigure {
+        WasmFigure {
+            fig: Figure::from_pixels(width_px, height_px),
+        }
+    }
+
     /// Build a [`WasmFigure`] wrapping the built-in [`sample_figure`].
     #[must_use]
     pub fn sample() -> WasmFigure {
@@ -1979,5 +1989,21 @@ mod tests {
             wf.data_at(size[0] + 1000.0, size[1] + 1000.0).is_none(),
             "a pixel far past the canvas is off-axes"
         );
+    }
+
+    #[test]
+    fn wasm_figure_from_pixels_and_inch_rounding_preserve_928_px() {
+        let exact = WasmFigure::from_pixels(928, 400);
+        let size = exact.size();
+        assert_eq!(&*size, &[928.0, 400.0]);
+        let (rgba, w, h) = figure_to_rgba(&exact.fig);
+        assert_eq!((w, h), (928, 400));
+        assert_eq!(rgba.len(), 928 * 400 * 4);
+
+        let via_inches = WasmFigure::new(928.0 / 100.0, 400.0 / 100.0);
+        let (_rgba, w, h) = figure_to_rgba(&via_inches.fig);
+        assert_eq!((w, h), (928, 400));
+        let (_rgba, w2, h2) = figure_to_rgba_scaled(&via_inches.fig, 2.0);
+        assert_eq!((w2, h2), (1856, 800));
     }
 }

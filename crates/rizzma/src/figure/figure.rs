@@ -52,6 +52,9 @@ pub struct Figure {
     width_in: f64,
     /// Height in inches.
     height_in: f64,
+    /// Exact logical pixel size when constructed via [`Figure::from_pixels`],
+    /// avoiding floating-point round-trip drift through `inches * dpi`.
+    exact_px: Option<(u32, u32)>,
     /// Dots per inch (pixels per inch).
     dpi: f64,
     /// Background fill color of the whole canvas.
@@ -104,6 +107,7 @@ impl Figure {
         Self {
             width_in,
             height_in,
+            exact_px: None,
             dpi: DEFAULT_DPI,
             facecolor: rc.figure_facecolor,
             rc,
@@ -127,6 +131,33 @@ impl Figure {
         }
     }
 
+    /// Create a figure sized directly in logical pixels (`width_px` by
+    /// `height_px`) at the default DPI (`100`), a white background, and the
+    /// embedded DejaVu Sans font.
+    ///
+    /// Unlike `Figure::new(width_px / 100.0, height_px / 100.0)`, the logical
+    /// pixel dimensions stay exact without floating-point round-trip drift
+    /// (for example, `928.0 / 100.0 * 100.0 == 927.9999999999999`). Calling
+    /// [`with_dpi`](Figure::with_dpi) afterward keeps these pixel dimensions
+    /// and scales fonts and line widths to match the new DPI.
+    ///
+    /// ```
+    /// use rizzma::Figure;
+    ///
+    /// let fig = Figure::from_pixels(928, 400);
+    /// assert_eq!(fig.size_px(), (928.0, 400.0));
+    /// assert_eq!(fig.raster_size(), (928, 400));
+    /// ```
+    #[must_use]
+    pub fn from_pixels(width_px: u32, height_px: u32) -> Self {
+        let mut fig = Self::new(
+            f64::from(width_px) / DEFAULT_DPI,
+            f64::from(height_px) / DEFAULT_DPI,
+        );
+        fig.exact_px = Some((width_px, height_px));
+        fig
+    }
+
     /// A shared reference to this figure's font source (used by colorbars and
     /// other figure-level decorations).
     pub(crate) fn font_source(&self) -> &FontSource {
@@ -134,9 +165,18 @@ impl Figure {
     }
 
     /// Set the DPI, returning `self` for chaining.
+    ///
+    /// For figures created with [`Figure::new`], pixel dimensions scale with
+    /// `dpi` (`size_in * dpi`). For figures created with
+    /// [`Figure::from_pixels`], the pixel dimensions stay fixed and the inch
+    /// size adjusts so decorations scale to the new DPI.
     #[must_use]
     pub fn with_dpi(mut self, dpi: f64) -> Self {
         self.dpi = dpi;
+        if let Some((w_px, h_px)) = self.exact_px {
+            self.width_in = f64::from(w_px) / dpi;
+            self.height_in = f64::from(h_px) / dpi;
+        }
         self
     }
 
@@ -304,10 +344,15 @@ impl Figure {
         self.supylabel.insert(label)
     }
 
-    /// The figure size in pixels as `(width, height)` (`size_in * dpi`).
+    /// The figure size in pixels as `(width, height)` (`size_in * dpi`, or the
+    /// exact logical pixel dimensions for [`Figure::from_pixels`]).
     #[must_use]
     pub fn size_px(&self) -> (f64, f64) {
-        (self.width_in * self.dpi, self.height_in * self.dpi)
+        if let Some((w_px, h_px)) = self.exact_px {
+            (f64::from(w_px), f64::from(h_px))
+        } else {
+            (self.width_in * self.dpi, self.height_in * self.dpi)
+        }
     }
 
     /// The DPI this figure renders at.
@@ -664,9 +709,12 @@ impl Figure {
             "render scale must be finite and positive, got {scale}"
         );
         let (w, h) = self.size_px();
-        let (w, h) = (w * scale, h * scale);
-        let mut renderer = SkiaRenderer::new(w as u32, h as u32, self.dpi * scale);
-        self.draw_sized(&mut renderer, w, h);
+        let (w_px, h_px) = (
+            (w * scale).max(0.0).round() as u32,
+            (h * scale).max(0.0).round() as u32,
+        );
+        let mut renderer = SkiaRenderer::new(w_px, h_px, self.dpi * scale);
+        self.draw_sized(&mut renderer, f64::from(w_px), f64::from(h_px));
         renderer
     }
 
@@ -1401,6 +1449,7 @@ impl Figure {
         let mut restored = Figure {
             width_in: fig.width_in,
             height_in: fig.height_in,
+            exact_px: None,
             dpi: fig.dpi,
             facecolor: fig.facecolor,
             rc: fig.rc,
@@ -2072,5 +2121,73 @@ mod tests {
             svg.contains("href=\"data:image/png;base64,"),
             "imshow should embed PNG data URI: {svg}"
         );
+    }
+
+    #[test]
+    fn render_and_raster_size_round_to_nearest_pixel() {
+        // IEEE 754: `928.0 / 100.0 * 100.0 == 927.9999999999999`, which used
+        // to truncate to 927 px when cast with `as u32`.
+        let fig = Figure::new(928.0 / 100.0, 400.0 / 100.0);
+        assert_eq!(fig.raster_size(), (928, 400));
+
+        let r1 = fig.render();
+        assert_eq!((r1.pixmap().width(), r1.pixmap().height()), (928, 400));
+
+        let r2 = fig.render_scaled(2.0);
+        assert_eq!((r2.pixmap().width(), r2.pixmap().height()), (1856, 800));
+
+        let r_frac = fig.render_scaled(1.25);
+        assert_eq!(
+            (r_frac.pixmap().width(), r_frac.pixmap().height()),
+            (1160, 500)
+        );
+
+        let (_rgba, w, h) = fig.to_rgba8();
+        assert_eq!((w, h), (928, 400));
+
+        // Explicit rounding threshold check: < 0.5 rounds down, > 0.5 rounds up.
+        let thresh = Figure::new(2.554, 2.556);
+        assert_eq!(thresh.raster_size(), (255, 256));
+        let rt = thresh.render();
+        assert_eq!((rt.pixmap().width(), rt.pixmap().height()), (255, 256));
+    }
+
+    #[test]
+    fn from_pixels_keeps_exact_pixel_dimensions() {
+        let fig = Figure::from_pixels(928, 400);
+        assert_eq!(fig.size_px(), (928.0, 400.0));
+        assert_eq!(fig.raster_size(), (928, 400));
+        let r = fig.render();
+        assert_eq!((r.pixmap().width(), r.pixmap().height()), (928, 400));
+
+        let svg = fig.to_svg();
+        assert!(
+            svg.contains("viewBox=\"0 0 928 400\""),
+            "SVG viewBox should use exact integer pixels: {svg}"
+        );
+
+        let dpi96 = Figure::from_pixels(928, 400).with_dpi(96.0);
+        assert_eq!(dpi96.dpi(), 96.0);
+        assert_eq!(dpi96.size_px(), (928.0, 400.0));
+        assert_eq!(dpi96.raster_size(), (928, 400));
+        let r96 = dpi96.render();
+        assert_eq!((r96.pixmap().width(), r96.pixmap().height()), (928, 400));
+        let r96_2x = dpi96.render_scaled(2.0);
+        assert_eq!(
+            (r96_2x.pixmap().width(), r96_2x.pixmap().height()),
+            (1856, 800)
+        );
+    }
+
+    #[cfg(feature = "portable")]
+    #[test]
+    fn from_pixels_portable_round_trip_preserves_raster_size() {
+        let mut fig = Figure::from_pixels(928, 400).with_dpi(96.0);
+        fig.add_subplot(1, 1, 1).plot(&[0.0, 1.0], &[0.0, 1.0]);
+        let bytes = fig.to_portable().expect("portable export succeeds");
+        let restored = Figure::from_portable(&bytes).expect("portable import succeeds");
+        assert_eq!(restored.raster_size(), (928, 400));
+        let r = restored.render();
+        assert_eq!((r.pixmap().width(), r.pixmap().height()), (928, 400));
     }
 }

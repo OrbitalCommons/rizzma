@@ -76,11 +76,11 @@ impl std::error::Error for BufferSizeError {}
 
 impl Figure {
     /// The `(width, height)` in pixels of the raster [`render`](Figure::render)
-    /// and the methods below produce.
+    /// and the methods below produce (rounded to the nearest integer pixel).
     #[must_use]
     pub fn raster_size(&self) -> (u32, u32) {
         let (w, h) = self.size_px();
-        (w as u32, h as u32)
+        (w.max(0.0).round() as u32, h.max(0.0).round() as u32)
     }
 
     /// Render to straight-alpha RGBA bytes, returning `(pixels, width,
