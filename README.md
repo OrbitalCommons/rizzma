@@ -36,7 +36,7 @@ works through a real program.
 
 Targeting a tight WebAssembly bundle budget? [Small WebAssembly builds](crates/rizzma/docs/small-web-build.md)
 covers the Cargo profile, `wasm-opt`, and a minimal `<canvas>` adapter that drops the
-embedded font (~242 KiB gzip / ~195 KiB brotli on a four-series plot).
+embedded font (~243 KiB gzip / ~195 KiB brotli on a four-series plot, plus your own font).
 
 ## Gallery
 
