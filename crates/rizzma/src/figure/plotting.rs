@@ -102,8 +102,9 @@ impl Axes {
     ///
     /// Builds one closed [`Patch::polygon`] tracing `(x, y1)` left-to-right then
     /// `(x, y2)` right-to-left. The default face is a semi-transparent C0 blue
-    /// (alpha `0.4`) with no edge. Only the common prefix of the three slices is
-    /// used.
+    /// (alpha `0.4`) with no edge; use
+    /// [`fill_between_with_color`](Axes::fill_between_with_color) for an
+    /// explicit fill color. Only the common prefix of the three slices is used.
     pub fn fill_between(&mut self, x: &[f64], y1: &[f64], y2: &[f64]) {
         let face = self
             .cycle_color(self.prop_cycle_index)
@@ -158,10 +159,35 @@ impl Axes {
     /// Fill the region between the curve `(x, y1)` and the line `y = 0`.
     ///
     /// A convenience wrapper over [`fill_between`](Axes::fill_between) with the
-    /// lower curve fixed at zero.
+    /// lower curve fixed at zero. Use
+    /// [`fill_between_y0_with_color`](Axes::fill_between_y0_with_color) to
+    /// specify the fill color explicitly.
     pub fn fill_between_y0(&mut self, x: &[f64], y1: &[f64]) {
         let zeros = vec![0.0; x.len().min(y1.len())];
         self.fill_between(x, y1, &zeros);
+    }
+
+    /// Fill the region between the curve `(x, y1)` and the line `y = 0` with an
+    /// explicit face `color`.
+    ///
+    /// Like [`fill_between_y0`](Axes::fill_between_y0), but the property cycle
+    /// is not consulted and `color` is used verbatim (no alpha is applied; pass
+    /// a translucent [`Rgba`] for a see-through fill).
+    ///
+    /// ```
+    /// use rizzma::core::{Bbox, Rgba};
+    /// use rizzma::figure::Axes;
+    ///
+    /// let mut ax = Axes::new(Bbox::from_extents(0.0, 0.0, 1.0, 1.0));
+    /// let x = [0.0, 1.0, 2.0];
+    /// let y = [1.0, 2.0, 0.5];
+    /// ax.fill_between_y0_with_color(&x, &y, Rgba::GREEN.with_alpha(0.3));
+    /// let limits = ax.data_limits().expect("the band contributes data limits");
+    /// assert_eq!((limits.ymin(), limits.ymax()), (0.0, 2.0));
+    /// ```
+    pub fn fill_between_y0_with_color(&mut self, x: &[f64], y1: &[f64], color: Rgba) {
+        let zeros = vec![0.0; x.len().min(y1.len())];
+        self.fill_between_face(x, y1, &zeros, color);
     }
 
     /// Plot `y` against `x` as a piecewise-constant ("staircase") line.
@@ -251,26 +277,72 @@ impl Axes {
     /// Add a full-width horizontal shaded band between `ymin` and `ymax`.
     ///
     /// The band spans the full resolved x range at draw time with a
-    /// semi-transparent gray fill.
+    /// semi-transparent gray fill. Use
+    /// [`axhspan_with_color`](Axes::axhspan_with_color) to choose the fill
+    /// color.
     pub fn axhspan(&mut self, ymin: f64, ymax: f64) {
+        self.axhspan_with_color(ymin, ymax, Rgba::new(0.5, 0.5, 0.5, SPAN_ALPHA));
+    }
+
+    /// Add a full-width horizontal shaded band between `ymin` and `ymax` with
+    /// an explicit fill `color`.
+    ///
+    /// The band spans the full resolved x range at draw time beneath the
+    /// artists. `color` is used verbatim (no alpha is applied; pass a
+    /// translucent [`Rgba`] such as `Rgba::GREEN.with_alpha(0.2)` for a
+    /// see-through band).
+    ///
+    /// ```
+    /// use rizzma::{Figure, core::Rgba};
+    ///
+    /// let mut fig = Figure::new(4.0, 3.0);
+    /// let ax = fig.add_subplot(1, 1, 1);
+    /// ax.plot(&[0.0, 1.0], &[0.0, 1.0]);
+    /// ax.axhspan_with_color(0.2, 0.4, Rgba::GREEN.with_alpha(0.2));
+    /// assert!(!fig.encode_png().unwrap().is_empty());
+    /// ```
+    pub fn axhspan_with_color(&mut self, ymin: f64, ymax: f64, color: Rgba) {
         self.span_rects.push(SpanRect {
             orientation: SpanOrientation::Horizontal,
             lo: ymin,
             hi: ymax,
-            facecolor: Rgba::new(0.5, 0.5, 0.5, SPAN_ALPHA),
+            facecolor: color,
         });
     }
 
     /// Add a full-height vertical shaded band between `xmin` and `xmax`.
     ///
     /// The band spans the full resolved y range at draw time with a
-    /// semi-transparent gray fill.
+    /// semi-transparent gray fill. Use
+    /// [`axvspan_with_color`](Axes::axvspan_with_color) to choose the fill
+    /// color.
     pub fn axvspan(&mut self, xmin: f64, xmax: f64) {
+        self.axvspan_with_color(xmin, xmax, Rgba::new(0.5, 0.5, 0.5, SPAN_ALPHA));
+    }
+
+    /// Add a full-height vertical shaded band between `xmin` and `xmax` with an
+    /// explicit fill `color`.
+    ///
+    /// The band spans the full resolved y range at draw time beneath the
+    /// artists. `color` is used verbatim (no alpha is applied; pass a
+    /// translucent [`Rgba`] such as `Rgba::RED.with_alpha(0.2)` for a
+    /// see-through band).
+    ///
+    /// ```
+    /// use rizzma::{Figure, core::Rgba};
+    ///
+    /// let mut fig = Figure::new(4.0, 3.0);
+    /// let ax = fig.add_subplot(1, 1, 1);
+    /// ax.plot(&[0.0, 1.0], &[0.0, 1.0]);
+    /// ax.axvspan_with_color(0.2, 0.4, Rgba::RED.with_alpha(0.2));
+    /// assert!(!fig.encode_png().unwrap().is_empty());
+    /// ```
+    pub fn axvspan_with_color(&mut self, xmin: f64, xmax: f64, color: Rgba) {
         self.span_rects.push(SpanRect {
             orientation: SpanOrientation::Vertical,
             lo: xmin,
             hi: xmax,
-            facecolor: Rgba::new(0.5, 0.5, 0.5, SPAN_ALPHA),
+            facecolor: color,
         });
     }
 }
@@ -387,5 +459,75 @@ mod tests {
         let mut ax = Axes::new(Bbox::from_extents(0.0, 0.0, 1.0, 1.0));
         ax.axhspan(0.2, 0.4);
         assert_eq!(ax.span_rects.len(), 1);
+        assert_eq!(
+            ax.span_rects[0].facecolor,
+            Rgba::new(0.5, 0.5, 0.5, SPAN_ALPHA)
+        );
+    }
+
+    #[test]
+    fn fill_between_y0_with_color_uses_the_color_verbatim() {
+        let mut ax = Axes::new(Bbox::from_extents(0.0, 0.0, 1.0, 1.0));
+        let x = [0.0, 1.0, 2.0];
+        let y = [1.0, 2.0, 0.5];
+        let ink = Rgba::GREEN.with_alpha(0.35);
+        ax.fill_between_y0_with_color(&x, &y, ink);
+        assert_eq!(ax.patches.len(), 1);
+        assert_eq!(ax.patches[0].face(), Some(ink));
+        let limits = ax.data_limits().expect("band contributes data limits");
+        approx(limits.ymin(), 0.0);
+        approx(limits.ymax(), 2.0);
+        // Cycle is untouched so default fill_between_y0 still tints C0.
+        ax.fill_between_y0(&x, &y);
+        assert_eq!(
+            ax.patches[1].face(),
+            Some(ax.cycle_color(0).with_alpha(FILL_ALPHA))
+        );
+        // Empty input adds no patch.
+        ax.fill_between_y0_with_color(&[], &[], ink);
+        assert_eq!(ax.patches.len(), 2);
+    }
+
+    #[test]
+    fn axhspan_and_axvspan_with_color_store_and_render_explicit_colors() {
+        let mut fig = crate::figure::Figure::new(2.0, 2.0);
+        let ax = fig.add_axes(0.0, 0.0, 1.0, 1.0);
+        ax.set_xlim(0.0, 1.0);
+        ax.set_ylim(0.0, 1.0);
+        let red = Rgba::RED.with_alpha(0.5);
+        let green = Rgba::GREEN.with_alpha(0.5);
+        ax.axvspan_with_color(0.0, 0.5, red);
+        ax.axhspan_with_color(0.0, 0.5, green);
+
+        assert_eq!(ax.span_rects.len(), 2);
+        assert_eq!(ax.span_rects[0].facecolor, red);
+        assert_eq!(ax.span_rects[1].facecolor, green);
+
+        // Render and verify top-left pixel (inside vertical red band only,
+        // x=0.25, y=0.75) is tinted red over white, and bottom-right pixel
+        // (inside horizontal green band only, x=0.75, y=0.25) is tinted green.
+        let (rgba, w, h) = fig.to_rgba8();
+        let px = |x: u32, y: u32| {
+            let i = ((y * w + x) * 4) as usize;
+            [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
+        };
+        let top_left = px(w / 4, h / 4);
+        assert!(
+            top_left[0] > top_left[1] + 50 && top_left[0] > top_left[2] + 50,
+            "expected red-tinted pixel in axvspan_with_color, got {top_left:?}"
+        );
+        let bottom_right = px(3 * w / 4, 3 * h / 4);
+        assert!(
+            bottom_right[1] > bottom_right[0] + 50 && bottom_right[1] > bottom_right[2] + 50,
+            "expected green-tinted pixel in axhspan_with_color, got {bottom_right:?}"
+        );
+
+        #[cfg(feature = "portable")]
+        {
+            let bytes = fig.to_portable().expect("portable export succeeds");
+            let restored =
+                crate::figure::Figure::from_portable(&bytes).expect("portable import succeeds");
+            assert_eq!(restored.to_rgba8(), (rgba, w, h));
+        }
     }
 }

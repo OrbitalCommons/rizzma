@@ -13,6 +13,11 @@ publish workflow (`.github/workflows/publish.yml`), which publishes it to crates
 - **`Figure::from_pixels` and `WasmFigure::from_pixels`** size a figure directly
   in logical pixels without floating-point round-trip drift through
   `inches * dpi`.
+- **Explicit fill colors for `fill_between_y0`, `fill_betweenx`, `axhspan`, and
+  `axvspan`:** `Axes::fill_between_y0_with_color`, `fill_betweenx_with_color`,
+  `axhspan_with_color`, and `axvspan_with_color` take a verbatim `Rgba` fill
+  color, matching `fill_between_with_color` without touching the property cycle.
+  (#285)
 
 ### Fixed
 - **Canvas and raster sizes round to the nearest pixel** in
