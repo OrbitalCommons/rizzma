@@ -586,10 +586,20 @@ pub const VIRIDIS_DATA: &[[f64; 3]] = &[
     [0.993248, 0.906157, 0.143936],
 ];
 
+fn from_compact_rgb(encoded: &[u8]) -> LinearSegmentedColormap {
+    let table = super::cmap_data::decode_rgb_table(encoded);
+    LinearSegmentedColormap::from_rgb_table(&table)
+}
+
+fn from_compact_cet(deltas: &[u8; 768]) -> LinearSegmentedColormap {
+    let table = super::cet_data::decode_u8_table(deltas);
+    LinearSegmentedColormap::from_rgb_u8_table(&table)
+}
+
 /// Build the builtin viridis colormap from the embedded data.
 #[must_use]
 pub fn viridis() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_table(VIRIDIS_DATA)
+    from_compact_rgb(super::cmap_data::VIRIDIS_COMPACT)
 }
 
 /// Build a simple grayscale colormap mapping `0 -> black`, `1 -> white`.
@@ -602,25 +612,25 @@ pub fn gray() -> LinearSegmentedColormap {
 /// Build the builtin magma colormap from the embedded data.
 #[must_use]
 pub fn magma() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_table(&super::cmap_data::MAGMA_DATA)
+    from_compact_rgb(super::cmap_data::MAGMA_COMPACT)
 }
 
 /// Build the builtin inferno colormap from the embedded data.
 #[must_use]
 pub fn inferno() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_table(&super::cmap_data::INFERNO_DATA)
+    from_compact_rgb(super::cmap_data::INFERNO_COMPACT)
 }
 
 /// Build the builtin plasma colormap from the embedded data.
 #[must_use]
 pub fn plasma() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_table(&super::cmap_data::PLASMA_DATA)
+    from_compact_rgb(super::cmap_data::PLASMA_COMPACT)
 }
 
 /// Build the builtin cividis colormap from the embedded data.
 #[must_use]
 pub fn cividis() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_table(&super::cmap_data::CIVIDIS_DATA)
+    from_compact_rgb(super::cmap_data::CIVIDIS_COMPACT)
 }
 
 /// Build the RdBu diverging colormap (red → near-white → blue) from its
@@ -634,11 +644,14 @@ pub fn rdbu() -> LinearSegmentedColormap {
 /// Moreland's smooth diverging map) from its segment data.
 #[must_use]
 pub fn coolwarm() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::new(
-        &super::cmap_data::COOLWARM_RED,
-        &super::cmap_data::COOLWARM_GREEN,
-        &super::cmap_data::COOLWARM_BLUE,
-    )
+    let make = |ys: &[f64; 33]| -> Vec<SegmentPoint> {
+        ys.iter()
+            .enumerate()
+            .map(|(i, &y)| (i as f64 / 32.0, y, y))
+            .collect()
+    };
+    let [r, g, b] = &super::cmap_data::COOLWARM_CHANNELS;
+    LinearSegmentedColormap::new(&make(r), &make(g), &make(b))
 }
 
 /// The registry name of the default colormap ([`cet_l09`], alias `"bgyw"`).
@@ -657,45 +670,45 @@ pub fn default_colormap() -> LinearSegmentedColormap {
 /// CET-L01: perceptually uniform linear grey (Kovesi, Fig. 7).
 #[must_use]
 pub fn cet_l01() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_L01)
+    from_compact_cet(&super::cet_data::CET_L01)
 }
 
 /// CET-L03: linear black-red-yellow-white "fire" (Kovesi, Fig. 7).
 #[must_use]
 pub fn cet_l03() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_L03)
+    from_compact_cet(&super::cet_data::CET_L03)
 }
 
 /// CET-L05: linear black-green-yellow (Kovesi, Fig. 7).
 #[must_use]
 pub fn cet_l05() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_L05)
+    from_compact_cet(&super::cet_data::CET_L05)
 }
 
 /// CET-L09: linear blue-green-yellow-white (Kovesi, Fig. 7). The default map.
 #[must_use]
 pub fn cet_l09() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_L09)
+    from_compact_cet(&super::cet_data::CET_L09)
 }
 
 /// CET-L10: low-contrast green-brown-white for draping over relief shading
 /// (Kovesi, Fig. 20).
 #[must_use]
 pub fn cet_l10() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_L10)
+    from_compact_cet(&super::cet_data::CET_L10)
 }
 
 /// CET-D01: diverging blue-white-red with the central lightness reversal
 /// smoothed (Kovesi, Fig. 9).
 #[must_use]
 pub fn cet_d01() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_D01)
+    from_compact_cet(&super::cet_data::CET_D01)
 }
 
 /// CET-D04: diverging blue-black-red (Kovesi, Fig. 8).
 #[must_use]
 pub fn cet_d04() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_D04)
+    from_compact_cet(&super::cet_data::CET_D04)
 }
 
 /// CET-D07: linear-diverging blue-grey-yellow (Kovesi, Fig. 10). Diverging
@@ -703,48 +716,48 @@ pub fn cet_d04() -> LinearSegmentedColormap {
 /// reference value.
 #[must_use]
 pub fn cet_d07() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_D07)
+    from_compact_cet(&super::cet_data::CET_D07)
 }
 
 /// CET-D11: diverging isoluminant cyan-grey-orange, for use over relief
 /// shading (Kovesi, Fig. 8).
 #[must_use]
 pub fn cet_d11() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_D11)
+    from_compact_cet(&super::cet_data::CET_D11)
 }
 
 /// CET-R2: the perceptually equalized rainbow — cyan excluded, contrast
 /// equalized, lightness reversals smoothed (Kovesi, Fig. 11).
 #[must_use]
 pub fn cet_r2() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_R2)
+    from_compact_cet(&super::cet_data::CET_R2)
 }
 
 /// CET-C1: cyclic magenta-red-yellow-blue from a zig-zag path (Kovesi,
 /// Fig. 14). Four nameable regions for the compass directions.
 #[must_use]
 pub fn cet_c1() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_C1)
+    from_compact_cet(&super::cet_data::CET_C1)
 }
 
 /// CET-C2: cyclic magenta-yellow-green-blue from a diamond path (Kovesi,
 /// Figs. 14 and 16).
 #[must_use]
 pub fn cet_c2() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_C2)
+    from_compact_cet(&super::cet_data::CET_C2)
 }
 
 /// CET-C3: cyclic white-red-white-blue (Kovesi, Fig. 15). Phase ambiguity at
 /// 0 and 180 degrees in exchange for a diverging-style reference point.
 #[must_use]
 pub fn cet_c3() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_C3)
+    from_compact_cet(&super::cet_data::CET_C3)
 }
 
 /// CET-C5: cyclic grey (Kovesi, Fig. 15).
 #[must_use]
 pub fn cet_c5() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_C5)
+    from_compact_cet(&super::cet_data::CET_C5)
 }
 
 /// CET-I1: isoluminant cyan-green-orange at lightness 70 (Kovesi, Fig. 5).
@@ -752,7 +765,7 @@ pub fn cet_c5() -> LinearSegmentedColormap {
 /// relief shading.
 #[must_use]
 pub fn cet_i1() -> LinearSegmentedColormap {
-    LinearSegmentedColormap::from_rgb_u8_table(&super::cet_data::CET_I1)
+    from_compact_cet(&super::cet_data::CET_I1)
 }
 
 /// Look up a builtin colormap by name.
@@ -1168,29 +1181,16 @@ mod tests {
     #[test]
     fn listed_map_endpoints_match_embedded_data() {
         // Endpoints of a from_rgb_table map are the first/last table rows.
-        let cases: [(&str, [f64; 3], [f64; 3]); 4] = [
-            (
-                "magma",
-                super::super::cmap_data::MAGMA_DATA[0],
-                super::super::cmap_data::MAGMA_DATA[255],
-            ),
-            (
-                "inferno",
-                super::super::cmap_data::INFERNO_DATA[0],
-                super::super::cmap_data::INFERNO_DATA[255],
-            ),
-            (
-                "plasma",
-                super::super::cmap_data::PLASMA_DATA[0],
-                super::super::cmap_data::PLASMA_DATA[255],
-            ),
-            (
-                "cividis",
-                super::super::cmap_data::CIVIDIS_DATA[0],
-                super::super::cmap_data::CIVIDIS_DATA[255],
-            ),
+        let cases: [(&str, &[u8]); 4] = [
+            ("magma", super::super::cmap_data::MAGMA_COMPACT),
+            ("inferno", super::super::cmap_data::INFERNO_COMPACT),
+            ("plasma", super::super::cmap_data::PLASMA_COMPACT),
+            ("cividis", super::super::cmap_data::CIVIDIS_COMPACT),
         ];
-        for (name, lo, hi) in cases {
+        for (name, encoded) in cases {
+            let table = super::super::cmap_data::decode_rgb_table(encoded);
+            let lo = table[0];
+            let hi = table[255];
             let cm = colormap(name).unwrap();
             let s0 = cm.sample(0.0);
             let s1 = cm.sample(1.0);
@@ -1200,6 +1200,92 @@ mod tests {
             approx(s1.r, hi[0]);
             approx(s1.g, hi[1]);
             approx(s1.b, hi[2]);
+        }
+    }
+
+    #[test]
+    fn compact_tables_decode_bit_exact() {
+        fn fnv1a_f64_table(table: &[[f64; 3]]) -> u64 {
+            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+            for row in table {
+                for v in row {
+                    for b in v.to_le_bytes() {
+                        h ^= u64::from(b);
+                        h = h.wrapping_mul(0x0100_0000_01b3);
+                    }
+                }
+            }
+            h
+        }
+
+        fn fnv1a_u8_table(table: &[[u8; 3]]) -> u64 {
+            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+            for row in table {
+                for &b in row {
+                    h ^= u64::from(b);
+                    h = h.wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+            h
+        }
+
+        use super::super::cet_data::{self, decode_u8_table};
+        use super::super::cmap_data::{self, decode_rgb_table};
+
+        // Viridis decoded bytes must equal the public VIRIDIS_DATA slice bit-for-bit.
+        let viridis_decoded = decode_rgb_table(cmap_data::VIRIDIS_COMPACT);
+        assert_eq!(viridis_decoded.len(), VIRIDIS_DATA.len());
+        for (i, (a, b)) in viridis_decoded.iter().zip(VIRIDIS_DATA.iter()).enumerate() {
+            for c in 0..3 {
+                assert_eq!(
+                    a[c].to_bits(),
+                    b[c].to_bits(),
+                    "viridis row {i} channel {c} mismatch"
+                );
+            }
+        }
+
+        let rgb_expected: [(&str, &[u8], u64); 5] = [
+            ("viridis", cmap_data::VIRIDIS_COMPACT, 0x2494_a4d5_0399_09e5),
+            ("magma", cmap_data::MAGMA_COMPACT, 0x2143_9d05_84ff_2014),
+            ("inferno", cmap_data::INFERNO_COMPACT, 0x9e6a_3aaa_cb24_c375),
+            ("plasma", cmap_data::PLASMA_COMPACT, 0x5e60_bb5f_6785_7311),
+            ("cividis", cmap_data::CIVIDIS_COMPACT, 0x56d4_8b53_3056_a8ee),
+        ];
+        for (name, encoded, expected_hash) in rgb_expected {
+            let decoded = decode_rgb_table(encoded);
+            assert_eq!(decoded.len(), 256, "{name} decoded length");
+            assert_eq!(
+                fnv1a_f64_table(&decoded),
+                expected_hash,
+                "{name} IEEE-754 bit hash mismatch"
+            );
+        }
+
+        let cet_expected: [(&str, &[u8; 768], u64); 15] = [
+            ("cet_l01", &cet_data::CET_L01, 0xd900_79d4_38bf_fe19),
+            ("cet_l03", &cet_data::CET_L03, 0x3528_05ed_9b95_fd08),
+            ("cet_l05", &cet_data::CET_L05, 0x0049_c16a_afd7_7c78),
+            ("cet_l09", &cet_data::CET_L09, 0xc981_8803_6a44_84d7),
+            ("cet_l10", &cet_data::CET_L10, 0xf9fb_a23f_80bf_7661),
+            ("cet_d01", &cet_data::CET_D01, 0x5502_4d18_a9b9_789d),
+            ("cet_d04", &cet_data::CET_D04, 0x4dee_7804_c7f4_e268),
+            ("cet_d07", &cet_data::CET_D07, 0xf67e_7dec_0e70_0d02),
+            ("cet_d11", &cet_data::CET_D11, 0x05a0_9f07_7be0_d928),
+            ("cet_r2", &cet_data::CET_R2, 0xaac5_7d46_0c93_5f85),
+            ("cet_c1", &cet_data::CET_C1, 0xa7ed_b347_427d_ae3f),
+            ("cet_c2", &cet_data::CET_C2, 0xff81_23db_496d_9022),
+            ("cet_c3", &cet_data::CET_C3, 0x478f_2fbd_d83e_ad23),
+            ("cet_c5", &cet_data::CET_C5, 0x0e28_1e5f_5cd2_299e),
+            ("cet_i1", &cet_data::CET_I1, 0xf161_3cf0_ae2b_82fb),
+        ];
+        for (name, encoded, expected_hash) in cet_expected {
+            let decoded = decode_u8_table(encoded);
+            assert_eq!(
+                fnv1a_u8_table(&decoded),
+                expected_hash,
+                "{name} u8 table hash mismatch"
+            );
         }
     }
 
