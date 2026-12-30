@@ -164,25 +164,63 @@ impl FontSource {
         // Pen x advances by each glyph's horizontal advance plus the pairwise
         // kern against the previous glyph (matching `FontSource::measure`).
         let mut pen_x = origin[0];
-        let mut prev_glyph = None;
+        let mut prev: Option<(usize, ttf_parser::GlyphId)> = None;
+        let mut fallbacks: Option<Vec<Option<ttf_parser::Face<'_>>>> = None;
         for ch in text.chars() {
-            let Some(glyph_id) = face.glyph_index(ch) else {
-                continue;
-            };
-            // Tuck this glyph against its predecessor before placing it.
-            if let Some(prev) = prev_glyph {
-                pen_x += horizontal_kerning(&face, prev, glyph_id) * scale;
-            }
-            // Position this glyph at the current pen, then append its outline.
-            // Glyphs without an outline (e.g. space) produce no segments but
-            // still advance the pen below.
-            builder.offset_x = pen_x;
-            let _ = face.outline_glyph(glyph_id, &mut builder);
+            if let Some(glyph_id) = face
+                .glyph_index(ch)
+                .filter(|&g| g != ttf_parser::GlyphId(0))
+            {
+                // Tuck this glyph against its predecessor before placing it.
+                if let Some((0, prev_gid)) = prev {
+                    pen_x += horizontal_kerning(&face, prev_gid, glyph_id) * scale;
+                }
+                // Position this glyph at the current pen, then append its outline.
+                // Glyphs without an outline (e.g. space) produce no segments but
+                // still advance the pen below.
+                builder.scale = scale;
+                builder.offset_x = pen_x;
+                let _ = face.outline_glyph(glyph_id, &mut builder);
 
-            if let Some(advance) = face.glyph_hor_advance(glyph_id) {
-                pen_x += f64::from(advance) * scale;
+                if let Some(advance) = face.glyph_hor_advance(glyph_id) {
+                    pen_x += f64::from(advance) * scale;
+                }
+                prev = Some((0, glyph_id));
+                continue;
             }
-            prev_glyph = Some(glyph_id);
+            if self.len() <= 1 {
+                continue;
+            }
+            let extra = fallbacks
+                .get_or_insert_with(|| (1..self.len()).map(|idx| self.face_at(idx)).collect());
+            for (offset, maybe_fb) in extra.iter().enumerate() {
+                let Some(fb) = maybe_fb else {
+                    continue;
+                };
+                let fb_upem = f64::from(fb.units_per_em());
+                if fb_upem <= 0.0 {
+                    continue;
+                }
+                if let Some(glyph_id) = fb.glyph_index(ch).filter(|&g| g != ttf_parser::GlyphId(0))
+                {
+                    let face_idx = offset + 1;
+                    let fb_scale = font_size_px / fb_upem;
+                    if let Some((prev_idx, prev_gid)) = prev {
+                        if prev_idx == face_idx {
+                            pen_x += horizontal_kerning(fb, prev_gid, glyph_id) * fb_scale;
+                        }
+                    }
+                    builder.scale = fb_scale;
+                    builder.offset_x = pen_x;
+                    let _ = fb.outline_glyph(glyph_id, &mut builder);
+
+                    if let Some(advance) = fb.glyph_hor_advance(glyph_id) {
+                        pen_x += f64::from(advance) * fb_scale;
+                    }
+                    prev = Some((face_idx, glyph_id));
+                    break;
+                }
+            }
         }
 
         Path::new(builder.vertices, Some(builder.codes))

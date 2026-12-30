@@ -232,6 +232,17 @@ pub fn renderer_to_rgba(renderer: &crate::skia::SkiaRenderer) -> (Vec<u8>, u32, 
 /// (wasm only — `#[cfg(target_arch = "wasm32")]`, so it can't be an intra-doc
 /// link on the host docs build), and translate cursor pixels to data
 /// coordinates with [`WasmFigure::data_at`].
+///
+/// # Binary size and the embedded font
+///
+/// Enabling the `wasm` feature exports constructors (`WasmFigure::new`,
+/// `from_pixels`, `sample`) that reference the embedded DejaVu Sans font
+/// (~756 KB), so builds using `WasmFigure` **cannot drop the embedded font in
+/// 1.x** even if you call [`WasmFigure::set_font`] afterward. To omit the
+/// embedded font from a wasm bundle, depend on `rizzma` with
+/// `default-features = false` (without `wasm`), build figures with
+/// [`Figure::new_with_font`] or [`Figure::from_pixels_with_font`], and blit
+/// pixels to a canvas with your own `putImageData` call.
 #[wasm_bindgen]
 pub struct WasmFigure {
     /// The wrapped figure whose first axes drives the hover readout.
@@ -397,6 +408,26 @@ impl WasmFigure {
             .ok_or_else(|| js_err(format!("unrecognized color spec '{color}'")))?;
         self.fig.set_facecolor(rgba);
         Ok(())
+    }
+
+    /// Replace this figure's font with caller-supplied raw TrueType (`.ttf`)
+    /// or OpenType (`.otf`) bytes.
+    ///
+    /// Only raw TTF/OTF bytes are accepted; compressed web fonts (`WOFF` and
+    /// `WOFF2`) are rejected with an error (decompress or fetch raw TTF/OTF
+    /// bytes first). Characters absent from the supplied font are silently
+    /// skipped during layout and rendering.
+    ///
+    /// Note that `WasmFigure` (the `wasm` feature) still links the embedded
+    /// DejaVu Sans font in 1.x; see the [`WasmFigure`] type docs for how to
+    /// omit it in minimal wasm builds.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `JsValue` error string if `bytes` is empty, is a WOFF/WOFF2
+    /// container, or cannot be parsed as a valid TTF/OTF face.
+    pub fn set_font(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
+        self.set_font_impl(bytes).map_err(js_err)
     }
 
     /// Switch axes `axes` to oscilloscope styling: CRT background, fixed
@@ -685,6 +716,13 @@ impl WasmFigure {
         }
         self.fig.add_subplot(nrows, ncols, index);
         Ok(self.fig.axes().len() - 1)
+    }
+
+    fn set_font_impl(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let font =
+            crate::text::FontSource::from_bytes(bytes.to_vec()).map_err(|e| e.to_string())?;
+        self.fig.set_font(font);
+        Ok(())
     }
 
     fn plot_impl(&mut self, axes: usize, x: &[f64], y: &[f64]) -> Result<(), String> {
@@ -2005,5 +2043,29 @@ mod tests {
         assert_eq!((w, h), (928, 400));
         let (_rgba, w2, h2) = figure_to_rgba_scaled(&via_inches.fig, 2.0);
         assert_eq!((w2, h2), (1856, 800));
+    }
+
+    #[test]
+    fn wasm_figure_set_font_validates_and_replaces_font() {
+        let mut wf = WasmFigure::sample();
+        assert!(wf.set_font_impl(&[]).is_err());
+        assert!(
+            wf.set_font_impl(b"wOFF\x00\x01\x00\x00")
+                .unwrap_err()
+                .contains("WOFF")
+        );
+        assert!(
+            wf.set_font_impl(b"wOF2\x00\x01\x00\x00")
+                .unwrap_err()
+                .contains("WOFF2")
+        );
+        assert!(wf.set_font_impl(b"garbage").is_err());
+        // Valid TTF bytes succeed.
+        wf.set_font_impl(crate::text::font::dejavu_sans_ttf())
+            .expect("valid TTF bytes accepted");
+        assert_eq!(
+            wf.fig.font().primary_family_name().as_deref(),
+            Some("DejaVu Sans")
+        );
     }
 }

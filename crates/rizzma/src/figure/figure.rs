@@ -103,6 +103,24 @@ impl Figure {
     /// (`100`), a white background, and the embedded DejaVu Sans font.
     #[must_use]
     pub fn new(width_in: f64, height_in: f64) -> Self {
+        Self::new_with_font(width_in, height_in, FontSource::dejavu_sans())
+    }
+
+    /// Create a `width_in` by `height_in` inch figure at the default DPI
+    /// (`100`) and a white background, using a caller-supplied [`FontSource`].
+    ///
+    /// Unlike `Figure::new(w, h).with_font(font)`, this constructor never
+    /// references the embedded DejaVu Sans font (~756 KB), so link-time
+    /// optimization can drop it from `wasm32` binaries built with
+    /// `default-features = false` (without the `wasm` feature, whose exported
+    /// `WasmFigure` constructors still link the default font in 1.x).
+    ///
+    /// Characters missing from `font` are silently skipped during layout and
+    /// rendering; register a fallback face with
+    /// [`FontSource::try_register_face`] if your primary font lacks glyphs you
+    /// need.
+    #[must_use]
+    pub fn new_with_font(width_in: f64, height_in: f64, font: FontSource) -> Self {
         let rc = RcParams::default();
         Self {
             width_in,
@@ -111,7 +129,7 @@ impl Figure {
             dpi: DEFAULT_DPI,
             facecolor: rc.figure_facecolor,
             rc,
-            font: FontSource::dejavu_sans(),
+            font,
             axes: Vec::new(),
             suptitle: None,
             suptitle_color: Rgba::BLACK,
@@ -150,12 +168,77 @@ impl Figure {
     /// ```
     #[must_use]
     pub fn from_pixels(width_px: u32, height_px: u32) -> Self {
-        let mut fig = Self::new(
+        Self::from_pixels_with_font(width_px, height_px, FontSource::dejavu_sans())
+    }
+
+    /// Create a figure sized directly in logical pixels (`width_px` by
+    /// `height_px`) at the default DPI (`100`) and a white background, using a
+    /// caller-supplied [`FontSource`].
+    ///
+    /// Combines the exact pixel sizing of [`Figure::from_pixels`] with the
+    /// zero-embedded-font guarantee of [`Figure::new_with_font`]: calling this
+    /// constructor never references the embedded DejaVu Sans bytes, allowing
+    /// LTO to strip them from minimal `wasm32` builds.
+    #[must_use]
+    pub fn from_pixels_with_font(width_px: u32, height_px: u32, font: FontSource) -> Self {
+        let mut fig = Self::new_with_font(
             f64::from(width_px) / DEFAULT_DPI,
             f64::from(height_px) / DEFAULT_DPI,
+            font,
         );
         fig.exact_px = Some((width_px, height_px));
         fig
+    }
+
+    /// Replace this figure's font source, returning `self` for chaining.
+    ///
+    /// See [`Figure::set_font`] for missing-glyph behavior, SVG font-family
+    /// matching, and binary-size notes.
+    #[must_use]
+    pub fn with_font(mut self, font: FontSource) -> Self {
+        self.set_font(font);
+        self
+    }
+
+    /// Replace this figure's font source in place (the post-construction
+    /// counterpart of [`with_font`](Figure::with_font)).
+    ///
+    /// The supplied [`FontSource`] drives measurement and rendering for every
+    /// text element in the figure — ticks, titles, axis labels, legends,
+    /// colorbars, mathtext, sky-projected axes, figure titles/labels, and
+    /// PNG/SVG/PDF output.
+    ///
+    /// # Missing glyphs
+    ///
+    /// Characters absent from all faces in `font` are **silently skipped**
+    /// during layout and rendering. If your primary font lacks glyphs you need
+    /// (for example mathtext symbols or non-ASCII punctuation), register a
+    /// fallback face such as [`crate::text::font::dejavu_sans_ttf()`] with
+    /// [`FontSource::try_register_face`].
+    ///
+    /// # SVG native text
+    ///
+    /// When exporting SVG with
+    /// [`SvgFontType::None`](crate::core::rcparams::SvgFontType::None), if
+    /// `rcparams().font_family` is still at its default (`"DejaVu Sans"`),
+    /// [`Figure::to_svg`] uses `font.primary_family_name()` so emitted `<text>`
+    /// elements match the font used for layout. Setting `rc.font_family`
+    /// explicitly overrides this.
+    ///
+    /// # Binary size
+    ///
+    /// Replacing the font after [`Figure::new`] still links the embedded
+    /// DejaVu Sans bytes; construct the figure with [`Figure::new_with_font`]
+    /// or [`Figure::from_pixels_with_font`] to let LTO omit them.
+    pub fn set_font(&mut self, font: FontSource) -> &mut Self {
+        self.font = font;
+        self
+    }
+
+    /// A shared reference to this figure's [`FontSource`].
+    #[must_use]
+    pub fn font(&self) -> &FontSource {
+        &self.font
     }
 
     /// A shared reference to this figure's font source (used by colorbars and
@@ -756,6 +839,12 @@ impl Figure {
     /// (`$...$`) still renders as paths, and `svg_fonttype` is an output-only
     /// setting not stored in portable `.riz` figures.
     ///
+    /// When [`SvgFontType::None`](crate::core::SvgFontType::None) is selected
+    /// and `rcparams().font_family` is left at its default (`"DejaVu Sans"`),
+    /// the emitted `<text font-family="...">` uses
+    /// `self.font().primary_family_name()` (when present) so the SVG names the
+    /// font whose metrics laid out the text.
+    ///
     /// ```
     /// use rizzma::{Figure, RcParams, core::SvgFontType};
     ///
@@ -774,8 +863,20 @@ impl Figure {
     #[must_use]
     pub fn to_svg(&self) -> String {
         let (w, h) = self.size_px();
+        let font_family: std::borrow::Cow<'_, str> = if matches!(
+            self.rc.svg_fonttype,
+            crate::core::rcparams::SvgFontType::None
+        ) && self.rc.font_family == "DejaVu Sans"
+        {
+            self.font.primary_family_name().map_or(
+                std::borrow::Cow::Borrowed(&self.rc.font_family),
+                std::borrow::Cow::Owned,
+            )
+        } else {
+            std::borrow::Cow::Borrowed(&self.rc.font_family)
+        };
         let mut renderer = crate::svg::SvgRenderer::new(w, h, self.dpi)
-            .with_fonttype(self.rc.svg_fonttype, &self.rc.font_family);
+            .with_fonttype(self.rc.svg_fonttype, &font_family);
         self.draw(&mut renderer);
         renderer.finish()
     }

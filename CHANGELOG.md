@@ -18,6 +18,18 @@ publish workflow (`.github/workflows/publish.yml`), which publishes it to crates
   `axhspan_with_color`, and `axvspan_with_color` take a verbatim `Rgba` fill
   color, matching `fill_between_with_color` without touching the property cycle.
   (#285)
+- **Caller-supplied fonts:** `FontError`, `FontSource::from_bytes`,
+  `FontSource::try_register_face`, `FontSource::primary_family_name`,
+  `Figure::new_with_font`, `Figure::from_pixels_with_font`,
+  `Figure::with_font`, `Figure::set_font`, `Figure::font`, and
+  `WasmFigure::set_font` load raw TTF/OTF bytes (with multi-face glyph
+  fallback; WOFF/WOFF2 rejected with `FontError::UnsupportedFormat`). With
+  `SvgFontType::None` and default `rc.font_family`, `Figure::to_svg` names the
+  supplied font's family so SVG `<text>` matches layout. Constructing figures
+  with `new_with_font`/`from_pixels_with_font` (without the `wasm` feature)
+  lets LTO drop the embedded 756 KB DejaVu Sans font completely (-378 KB gzip
+  on a 4-series wasm build); `WasmFigure` (`features = ["wasm"]`) still links
+  the embedded font in 1.x.
 
 ### Changed
 - Trimmed `ttf-parser` features to `default-features = false, features = ["std"]`
