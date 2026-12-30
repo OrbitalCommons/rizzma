@@ -70,21 +70,55 @@ impl FontSource {
         }
         let scale = font_size_px / units_per_em;
 
-        let mut advance_units: f64 = 0.0;
-        let mut prev_glyph = None;
+        let mut primary_units: f64 = 0.0;
+        let mut fallback_px: f64 = 0.0;
+        let mut prev: Option<(usize, ttf_parser::GlyphId)> = None;
+        let mut fallbacks: Option<Vec<Option<ttf_parser::Face<'_>>>> = None;
         for ch in text.chars() {
-            let Some(glyph_id) = face.glyph_index(ch) else {
+            if let Some(glyph_id) = face
+                .glyph_index(ch)
+                .filter(|&g| g != ttf_parser::GlyphId(0))
+            {
+                // Kern this glyph against its predecessor before adding its advance,
+                // so pairs like "Ta"/"AV"/"Wa" tuck in exactly as FreeType lays them.
+                if let Some((0, prev_gid)) = prev {
+                    primary_units += horizontal_kerning(&face, prev_gid, glyph_id);
+                }
+                if let Some(advance) = face.glyph_hor_advance(glyph_id) {
+                    primary_units += f64::from(advance);
+                }
+                prev = Some((0, glyph_id));
                 continue;
-            };
-            // Kern this glyph against its predecessor before adding its advance,
-            // so pairs like "Ta"/"AV"/"Wa" tuck in exactly as FreeType lays them.
-            if let Some(prev) = prev_glyph {
-                advance_units += horizontal_kerning(&face, prev, glyph_id);
             }
-            if let Some(advance) = face.glyph_hor_advance(glyph_id) {
-                advance_units += f64::from(advance);
+            if self.len() <= 1 {
+                continue;
             }
-            prev_glyph = Some(glyph_id);
+            let extra = fallbacks
+                .get_or_insert_with(|| (1..self.len()).map(|idx| self.face_at(idx)).collect());
+            for (offset, maybe_fb) in extra.iter().enumerate() {
+                let Some(fb) = maybe_fb else {
+                    continue;
+                };
+                let fb_upem = f64::from(fb.units_per_em());
+                if fb_upem <= 0.0 {
+                    continue;
+                }
+                if let Some(glyph_id) = fb.glyph_index(ch).filter(|&g| g != ttf_parser::GlyphId(0))
+                {
+                    let face_idx = offset + 1;
+                    let fb_scale = font_size_px / fb_upem;
+                    if let Some((prev_idx, prev_gid)) = prev {
+                        if prev_idx == face_idx {
+                            fallback_px += horizontal_kerning(fb, prev_gid, glyph_id) * fb_scale;
+                        }
+                    }
+                    if let Some(advance) = fb.glyph_hor_advance(glyph_id) {
+                        fallback_px += f64::from(advance) * fb_scale;
+                    }
+                    prev = Some((face_idx, glyph_id));
+                    break;
+                }
+            }
         }
 
         // `hhea` descent is stored negative-down; report it as a magnitude.
@@ -92,7 +126,7 @@ impl FontSource {
         let descent = (f64::from(face.descender()) * scale).abs();
 
         TextExtent {
-            width: advance_units * scale,
+            width: primary_units * scale + fallback_px,
             height: ascent + descent,
             ascent,
             descent,

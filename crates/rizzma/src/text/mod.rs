@@ -21,7 +21,7 @@ pub mod metrics;
 pub mod span;
 pub mod textpath;
 
-pub use font::FontSource;
+pub use font::{FontError, FontSource};
 pub use metrics::TextExtent;
 pub use span::{
     MathMode, TextFallbackAction, TextFallbackReason, TextFallbackWarning, TextRenderCapabilities,
