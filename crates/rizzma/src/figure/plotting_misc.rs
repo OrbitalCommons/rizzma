@@ -69,7 +69,9 @@ impl Axes {
     /// The x/y transpose of [`fill_between`](Axes::fill_between): builds one
     /// closed [`Patch::polygon`] tracing `(x1, y)` forward (bottom-to-top in `y`)
     /// then `(x2, y)` in reverse. The default face is a semi-transparent C0 blue
-    /// (alpha `0.4`) with no edge.
+    /// (alpha `0.4`) with no edge; use
+    /// [`fill_betweenx_with_color`](Axes::fill_betweenx_with_color) for an
+    /// explicit fill color.
     ///
     /// The patch folds into autoscaling via [`data_limits`](Axes::data_limits).
     ///
@@ -91,6 +93,43 @@ impl Axes {
     /// assert_eq!((limits.ymin(), limits.ymax()), (0.0, 2.0));
     /// ```
     pub fn fill_betweenx(&mut self, y: &[f64], x1: &[f64], x2: &[f64]) {
+        let face = self
+            .cycle_color(self.prop_cycle_index)
+            .with_alpha(FILL_BETWEENX_ALPHA);
+        self.fill_betweenx_face(y, x1, x2, face);
+    }
+
+    /// Fill the region between the curves `(x1, y)` and `(x2, y)` with an
+    /// explicit face `color`.
+    ///
+    /// Like [`fill_betweenx`](Axes::fill_betweenx), but the property cycle is
+    /// not consulted and `color` is used verbatim (no alpha is applied; pass a
+    /// translucent [`Rgba`] for a see-through band).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `y`, `x1`, and `x2` do not all have the same length.
+    ///
+    /// ```
+    /// use rizzma::core::{Bbox, Rgba};
+    /// use rizzma::figure::Axes;
+    ///
+    /// let mut ax = Axes::new(Bbox::from_extents(0.0, 0.0, 1.0, 1.0));
+    /// let y = [0.0, 1.0, 2.0];
+    /// let x1 = [0.0, 0.5, 0.0];
+    /// let x2 = [1.0, 1.5, 1.0];
+    /// ax.fill_betweenx_with_color(&y, &x1, &x2, Rgba::RED.with_alpha(0.3));
+    /// let limits = ax.data_limits().expect("fill_betweenx contributes data limits");
+    /// assert_eq!((limits.xmin(), limits.xmax()), (0.0, 1.5));
+    /// assert_eq!((limits.ymin(), limits.ymax()), (0.0, 2.0));
+    /// ```
+    pub fn fill_betweenx_with_color(&mut self, y: &[f64], x1: &[f64], x2: &[f64], color: Rgba) {
+        self.fill_betweenx_face(y, x1, x2, color);
+    }
+
+    /// Shared body of [`fill_betweenx`](Axes::fill_betweenx) and
+    /// [`fill_betweenx_with_color`](Axes::fill_betweenx_with_color).
+    fn fill_betweenx_face(&mut self, y: &[f64], x1: &[f64], x2: &[f64], face: Rgba) {
         assert!(
             y.len() == x1.len() && y.len() == x2.len(),
             "fill_betweenx requires equal lengths (got y: {}, x1: {}, x2: {})",
@@ -109,9 +148,6 @@ impl Axes {
         for i in (0..n).rev() {
             points.push([x2[i], y[i]]);
         }
-        let face = self
-            .cycle_color(self.prop_cycle_index)
-            .with_alpha(FILL_BETWEENX_ALPHA);
         let patch = Patch::polygon(&points)
             .facecolor(Some(face))
             .edgecolor(None);
@@ -261,6 +297,31 @@ mod tests {
     fn fill_betweenx_length_mismatch_panics() {
         let mut ax = Axes::new(Bbox::from_extents(0.0, 0.0, 1.0, 1.0));
         ax.fill_betweenx(&[0.0, 1.0], &[0.0], &[1.0, 2.0]);
+    }
+
+    #[test]
+    fn fill_betweenx_with_color_uses_the_color_verbatim() {
+        let mut ax = Axes::new(Bbox::from_extents(0.0, 0.0, 1.0, 1.0));
+        let y = [0.0, 1.0, 2.0];
+        let x1 = [0.0, 0.5, 0.0];
+        let x2 = [1.0, 1.5, 1.0];
+        let ink = Rgba::RED.with_alpha(0.25);
+        ax.fill_betweenx_with_color(&y, &x1, &x2, ink);
+        assert_eq!(ax.patches.len(), 1);
+        assert_eq!(ax.patches[0].face(), Some(ink));
+        // Cycle is untouched so default fill_betweenx still uses C0.
+        ax.fill_betweenx(&y, &x1, &x2);
+        assert_eq!(
+            ax.patches[1].face(),
+            Some(ax.cycle_color(0).with_alpha(FILL_BETWEENX_ALPHA))
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "fill_betweenx requires equal lengths")]
+    fn fill_betweenx_with_color_length_mismatch_panics() {
+        let mut ax = Axes::new(Bbox::from_extents(0.0, 0.0, 1.0, 1.0));
+        ax.fill_betweenx_with_color(&[0.0, 1.0], &[0.0], &[1.0, 2.0], Rgba::RED);
     }
 
     #[test]
